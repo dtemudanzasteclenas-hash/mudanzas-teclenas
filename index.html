@@ -688,8 +688,12 @@ body.tv-mode .tv-pz-total-val{font-size:16px;font-weight:900;color:#fff;letter-s
     <span style="display:flex;align-items:center;gap:5px;font-size:11px;font-weight:700;"><span style="width:12px;height:12px;border-radius:3px;background:#e67e22;display:inline-block;"></span>Mediano</span>
     <span style="display:flex;align-items:center;gap:5px;font-size:11px;font-weight:700;"><span style="width:12px;height:12px;border-radius:3px;background:#27ae60;display:inline-block;"></span>Pequeño</span>
     <span style="display:flex;align-items:center;gap:5px;font-size:11px;font-weight:700;"><span style="width:12px;height:12px;border-radius:3px;background:#6d28d9;display:inline-block;"></span>Camión específico asignado</span>
+    <span style="display:flex;align-items:center;gap:5px;font-size:11px;font-weight:700;"><span style="background:#111827;color:#fde047;border:1.5px solid #fde047;font-size:10px;font-weight:900;border-radius:5px;padding:0 5px;">👔 2</span>Lleva percheros</span>
     <span style="font-size:11px;color:var(--gris2);">💡 Arrastra los servicios para moverlos · Clic en celda vacía para nueva reservación</span>
   </div>
+
+  <!-- v138: percheros comprometidos por horario -->
+  <div id="ag-percheros"></div>
 
   <!-- Banner de reservaciones SIN UBICAR para esta fecha -->
   <div id="ag-sin-ubicar" style="display:none;background:#fffbeb;border:1.5px solid #fbbf24;border-radius:10px;padding:10px 14px;margin-bottom:14px;"></div>
@@ -807,6 +811,8 @@ body.tv-mode .tv-pz-total-val{font-size:16px;font-weight:900;color:#fff;letter-s
   <div id="pd-tab-pizarra" style="background:#f0f2f8;border:1.5px solid var(--gris1);border-top:none;border-radius:0 8px 8px 8px;padding:18px;overflow-x:auto;">
     <!-- Banner: servicios del día que aún no están asignados a ningún equipo -->
     <div id="pd-sin-asignar" style="display:none;background:#fffbeb;border:1.5px solid #fbbf24;border-radius:10px;padding:10px 14px;margin-bottom:14px;"></div>
+    <!-- v138: percheros comprometidos por horario -->
+    <div id="pd-percheros"></div>
     <div id="pd-pizarra" style="display:flex;gap:14px;align-items:stretch;min-height:400px;padding-bottom:8px;"></div>
     <!-- Total global pizarra -->
     <div id="pd-total-global" style="margin-top:16px;padding:14px 20px;background:#1a3a6b;border-radius:10px;color:#fff;display:flex;justify-content:space-between;align-items:center;">
@@ -1178,6 +1184,13 @@ body.tv-mode .tv-pz-total-val{font-size:16px;font-weight:900;color:#fff;letter-s
         <!-- v127: código de descuento de la reservación nueva (lo pinta _pintarDescuentoForm) -->
         <div class="fg" id="f-desc-box"></div>
         <div class="fg"><label>N° de hombres asignados</label><input type="number" id="f-personal" placeholder="Ej: 5" min="1" value="5"></div>
+        <div class="fg"><label>👔 Percheros para ropa <span style="font-size:10px;color:var(--gris2);font-weight:400;">(solo hay 2 por horario)</span></label>
+          <select id="m-percheros">
+            <option value="0">No lleva percheros</option>
+            <option value="1">1 perchero</option>
+            <option value="2">2 percheros</option>
+          </select>
+        </div>
         <div class="fg"><label>Tipo de cliente *</label>
           <div style="display:flex;gap:10px;margin-top:2px;flex-wrap:wrap;">
             <label style="flex:1;min-width:140px;display:flex;align-items:center;gap:8px;padding:9px 14px;border:2px solid var(--gris1);border-radius:7px;cursor:pointer;transition:all .15s;font-size:13px;font-weight:600;" id="lbl-cf">
@@ -1285,16 +1298,6 @@ body.tv-mode .tv-pz-total-val{font-size:16px;font-weight:900;color:#fff;letter-s
         <div class="mat-item"><label>🧤 Guantes (pares)</label><input type="number" id="m-guantes" placeholder="0" min="0"></div>
       </div>
       <div id="mat-sugerencia" style="display:none;background:#fef3c7;border-radius:7px;padding:9px 13px;font-size:12px;color:#92400e;margin-top:8px;"></div>
-      <div class="fg mt3"><label>¿Se envían percheros metálicos?</label>
-        <select id="m-percheros">
-          <option value="0">No</option>
-          <option value="1">1 perchero</option>
-          <option value="2">2 percheros</option>
-          <option value="3">3 percheros</option>
-          <option value="4">4 percheros</option>
-          <option value="5">5 percheros</option>
-        </select>
-      </div>
       <div class="fg"><label>Observaciones de empaque</label><textarea id="m-obs-emp" placeholder="Detalles del empaque, tipo de artículos..."></textarea></div>
     </div>
 
@@ -1422,6 +1425,13 @@ body.tv-mode .tv-pz-total-val{font-size:16px;font-weight:900;color:#fff;letter-s
         </div>
         <div class="fg"><label>Costo *</label><input type="text" id="e-costo" oninput="fmtCosto(this)"></div>
         <div class="fg"><label>N° de hombres</label><input type="number" id="e-personal" min="1"></div>
+        <div class="fg"><label>👔 Percheros para ropa</label>
+          <select id="e-percheros">
+            <option value="0">No lleva percheros</option>
+            <option value="1">1 perchero</option>
+            <option value="2">2 percheros</option>
+          </select>
+        </div>
         <div class="fg"><label>Unidad *</label>
           <select id="e-unidad" onchange="onEditUnidadChange()">
             <option value="pequeño">Pequeño – 3m / 2 ton</option>
@@ -3065,7 +3075,7 @@ async function cerrarSesion() {
 // ==================== DATA ==
 // ==================== DATA (continued) ====================
 // Version de la app — si cambia, limpia cache local de datos volatiles
-const APP_VERSION = '2026-11-11-v137';
+const APP_VERSION = '2026-11-24-v138';
 // Escape HTML global (seguridad): evita que datos de cliente (nombre, dirección, notas) con
 // caracteres < > & " ' rompan el HTML o ejecuten código al pintarse en innerHTML.
 // Usar SIEMPRE al interpolar texto libre del cliente en renders de la UI viva.
@@ -3546,11 +3556,98 @@ function fmtFecha(f) {
   return d.toLocaleDateString('es-CR',{day:'2-digit',month:'short',year:'numeric'});
 }
 
+// ==================== PERCHEROS PARA ROPA (v138, 2026-11-24) ====================
+// La empresa tiene PERCHEROS_MAX percheros. Regla de Pedro: no puede haber más de esa cantidad
+// comprometida en un MISMO horario del mismo día. El dato vive en r.servicios como la marca
+// 'percheros:N' (NO se agregó ninguna columna a la tabla reservaciones). Las reservaciones viejas
+// que lo traían dentro de "Empaque de cajas" (r.empaque.percheros) se siguen leyendo.
+const PERCHEROS_MAX = 2;
+function _esMarcaPercheros(s){ return typeof s === 'string' && s.indexOf('percheros:') === 0; }
+function _percheros(r){
+  if (!r) return 0;
+  const tok = (Array.isArray(r.servicios) ? r.servicios : []).find(_esMarcaPercheros);
+  const n = tok ? parseInt(tok.split(':')[1]) : (r.empaque ? parseInt(r.empaque.percheros) : 0);
+  return (isNaN(n) || n < 0) ? 0 : n;
+}
+function _setPercheros(r, n){
+  if (!r) return;
+  n = Math.max(0, parseInt(n) || 0);
+  const base = (Array.isArray(r.servicios) && r.servicios.length ? r.servicios : ['transporte']).filter(s => !_esMarcaPercheros(s));
+  if (n > 0) base.push('percheros:' + n);
+  r.servicios = base;
+  if (r.empaque) r.empaque.percheros = String(n);
+}
+// Filas de horario (8:00 AM / 11:00 AM / 2:30 PM / Nocturno) donde la reservación ocupa percheros.
+function _filasPerchero(r){
+  const horas = (r.horasOcupadas && r.horasOcupadas.length ? r.horasOcupadas : [r.hora]).filter(Boolean);
+  const est = horas.filter(h => AG_ROWS.includes(h));
+  return [...new Set(est.length ? est : [mapHoraToRow(horas[0])])];
+}
+// Uso por horario de un día: { '8:00 AM': {total, lista:[{r,n}]}, ... }. Las canceladas no cuentan.
+function _percherosUso(f, exceptoCodigo){
+  const uso = {};
+  AG_ROWS.forEach(h => { uso[h] = { total: 0, lista: [] }; });
+  reservas.forEach(r => {
+    if (!r || r.fecha !== f || r.estado === 'cancelado' || r.codigo === exceptoCodigo) return;
+    const n = _percheros(r);
+    if (n <= 0) return;
+    _filasPerchero(r).forEach(h => { if (uso[h]) { uso[h].total += n; uso[h].lista.push({ r, n }); } });
+  });
+  return uso;
+}
+// Devuelve '' si se puede, o el texto del aviso si con n percheros se pasa del tope en algún horario.
+function _percherosConflicto(f, horas, n, exceptoCodigo){
+  n = parseInt(n) || 0;
+  if (n <= 0 || !f) return '';
+  if (n > PERCHEROS_MAX) return `👔 Solo hay ${PERCHEROS_MAX} percheros en la empresa. No se pueden reservar ${n}.`;
+  const uso = _percherosUso(f, exceptoCodigo);
+  const filas = _filasPerchero({ horasOcupadas: horas, hora: (horas || [])[0] });
+  const malos = filas.filter(h => uso[h] && uso[h].total + n > PERCHEROS_MAX);
+  if (!malos.length) return '';
+  const det = malos.map(h => {
+    const libres = Math.max(0, PERCHEROS_MAX - uso[h].total);
+    const quien = uso[h].lista.map(x => `   • ${x.r.nombre} ${x.r.apellido || ''} (${x.r.codigo}) — ${x.n}`).join('\n');
+    return `${h}: ${libres === 0 ? 'no queda ninguno libre' : 'solo queda ' + libres + ' libre'}\n${quien}`;
+  }).join('\n\n');
+  return `👔 NO HAY PERCHEROS SUFICIENTES\n\nSolo hay ${PERCHEROS_MAX} percheros y esta reservación pide ${n} el ${fmtFecha(f)}.\n\n${det}\n\nBajá la cantidad, cambiá el horario o quitale los percheros a la otra reservación.`;
+}
+// Línea del WhatsApp de confirmación: SOLO se agrega si la reservación pidió percheros.
+function _txtPercherosWA(r){ const n = _percheros(r); return n === 1 ? 'Queda reservado 1 perchero metálico para transportar su ropa colgada, sin costo adicional.' : `Quedan reservados ${n} percheros metálicos para transportar su ropa colgada, sin costo adicional.`; }
+// Etiqueta visible (negro con letras amarillas: no se confunde con ningún color de camión).
+// mini = versión corta para celdas chicas ("👔 2").
+function _badgePercheros(r, mini){
+  const n = _percheros(r);
+  if (n <= 0) return '';
+  const tip = `Lleva ${n} perchero${n > 1 ? 's' : ''} para ropa`;
+  return mini
+    ? `<span title="${tip}" style="display:inline-block;background:#111827;color:#fde047;border:1.5px solid #fde047;font-size:11px;font-weight:900;border-radius:6px;padding:1px 6px;white-space:nowrap;line-height:1.3;">👔 ${n}</span>`
+    : `<span title="${tip}" style="display:inline-block;background:#111827;color:#fde047;border:1.5px solid #fde047;font-size:9px;font-weight:900;border-radius:5px;padding:2px 7px;letter-spacing:.4px;white-space:nowrap;">👔 ${n} PERCHERO${n > 1 ? 'S' : ''}</span>`;
+}
+// Barra resumen del día: cuántos percheros hay comprometidos en cada horario.
+function _percherosResumenHTML(f){
+  const uso = _percherosUso(f);
+  const chips = AG_ROWS.filter(h => h !== 'Nocturno' || uso[h].total > 0).map(h => {
+    const t = uso[h].total;
+    const bg = t > PERCHEROS_MAX ? '#7f1d1d' : t === PERCHEROS_MAX ? '#dc2626' : t > 0 ? '#f59e0b' : '#e5e7eb';
+    const fg = t > 0 ? '#fff' : '#6b7280';
+    const extra = t > PERCHEROS_MAX ? ' ⚠ EXCEDIDO' : t === PERCHEROS_MAX ? ' · LLENO' : '';
+    const quien = uso[h].lista.map(x => `${escHtml(x.r.nombre)} ${escHtml(x.r.apellido || '')} (${x.n})`).join(', ');
+    return `<span title="${quien || 'Ninguna reservación pidió percheros en este horario'}" style="display:inline-flex;align-items:center;gap:5px;background:${bg};color:${fg};border-radius:20px;padding:3px 10px;font-size:11px;font-weight:800;white-space:nowrap;">${h}: ${t}/${PERCHEROS_MAX}${extra}</span>${quien ? `<span style="font-size:11px;color:#374151;font-weight:600;">${quien}</span>` : ''}`;
+  }).join(' ');
+  return `<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;background:#fff;border:1.5px solid #111827;border-radius:10px;padding:7px 12px;margin-bottom:14px;">
+    <span style="background:#111827;color:#fde047;font-size:11px;font-weight:900;border-radius:6px;padding:3px 9px;white-space:nowrap;">👔 PERCHEROS (hay ${PERCHEROS_MAX})</span>${chips}</div>`;
+}
+function _pintarPercheros(id, f){
+  const el = document.getElementById(id);
+  if (el) { try { el.innerHTML = _percherosResumenHTML(f); } catch(e) { el.innerHTML = ''; } }
+}
+
 function srvBadges(r) {
   let h = '';
   if (r.servicios.includes('transporte')) h += '<span class="chip a" style="font-size:10px;">🚛 Transporte</span> ';
   if (r.servicios.includes('embalaje')) h += '<span class="chip" style="background:#ede9fe;color:#5b21b6;font-size:10px;">📦 Embalaje</span> ';
   if (r.servicios.includes('empaque')) h += '<span class="chip" style="background:#fef3c7;color:#92400e;font-size:10px;">📫 Empaque</span> ';
+  h += _badgePercheros(r, false);
   return h;
 }
 
@@ -3761,10 +3858,10 @@ function pdfBuildBloque(r) {
     if (r.empaque.espuma > 0) p.push(`${r.empaque.espuma} pliegos espuma`);
     if (r.empaque.guantes > 0) p.push(`${r.empaque.guantes} pares guantes`);
     if (r.empaque.pilot > 0) p.push(`${r.empaque.pilot} pilots`);
-    if (parseInt(r.empaque.percheros) > 0) p.push(`${r.empaque.percheros} percheros`);
     if (r.empaque.obs) p.push(r.empaque.obs);
     if (p.length) obsLines.push('EMPAQUE CAJAS: ' + p.join(', '));
   }
+  if (_percheros(r) > 0) obsLines.push(`PERCHEROS PARA ROPA: ${_percheros(r)}`);   // v138
   const obsText = obsLines.join('\n');
 
   return `
@@ -4333,7 +4430,7 @@ const _AUDIT_LABELS = { creada:'🆕 Agendada', cancelada:'❌ Cancelada', react
   cambio_hora:'⏰ Cambio de horario', cambio_tel:'📱 Cambio de teléfono', cambio_carga:'📦 Cambio dirección de carga', cambio_descarga:'🏠 Cambio dirección de descarga', cambio_obs:'📝 Cambio de observaciones', cambio_metodo:'💳 Cambio de método de pago', metodo_a_pendiente:'⏳ Método pasó a PENDIENTE (regla 24-oct)', cobrada:'💰 Cobro registrado',
   // AUDITORIA v99 (2026-07-08): tipos nuevos — nombre/camión/personal/tipo de cliente,
   // confirmación, cambio de estado genérico y reasignación de vendedor (solo admin).
-  cambio_nombre:'👤 Cambio de nombre del cliente', cambio_camion:'🚚 Cambio de camión', cambio_personal:'👷 Cambio de personal', cambio_tipocliente:'🧾 Cambio tipo de cliente', confirmada:'✅ Confirmada', cambio_estado:'🔄 Cambio de estado', cambio_vendedor:'🤝 Vendedor reasignado (admin)',
+  cambio_nombre:'👤 Cambio de nombre del cliente', cambio_camion:'🚚 Cambio de camión', cambio_personal:'👷 Cambio de personal', cambio_percheros:'👔 Cambio de percheros', cambio_tipocliente:'🧾 Cambio tipo de cliente', confirmada:'✅ Confirmada', cambio_estado:'🔄 Cambio de estado', cambio_vendedor:'🤝 Vendedor reasignado (admin)',
   // v102 (2026-07-17): ajuste de cobro (cargo/descuento aparte, sin tocar el costo original).
   ajuste_cobro:'💵 Ajuste de cobro',
   // v104/v107: anulación/reactivación de ajustes y migración de ajustes al mover la fecha del servicio.
@@ -4820,7 +4917,7 @@ function renderAgenda() {
               <div class="tv-badge tv-badge-${r.camionEspecifico ? 'esp' : r.unidad}" title="${badgeTitle}">${badgeLetra}</div>
               <div class="tv-carga">📦 ${cFullTV}</div>
               <div class="tv-descarga">🏠 ${dFullTV}</div>
-              <div class="tv-nombre">${nombre}</div>
+              <div class="tv-nombre">${nombre} ${_badgePercheros(r, true)}</div>
               <div class="tv-bottom">
                 ${hayHoraCustom ? `<div class="tv-hora">🕐 ${_displayHora}</div>` : '<div></div>'}
                 ${costoVal > 0 ? `<div class="tv-costo" title="${_costoModificado(r.codigo) ? _notaCostoMod(r.codigo).trim() : ''}">$${_costoActual(r).toFixed(2)}${_costoModificado(r.codigo) ? ' <span style="font-size:.6em;">✏️</span>' : ''}</div>` : ''}
@@ -4849,7 +4946,10 @@ function renderAgenda() {
                   <div style="font-size:10px;opacity:.85;">${nombre}</div>
                   ${r.camionEspecifico ? `<div style="font-size:10px;font-weight:800;color:rgba(255,255,255,.95);margin-top:2px;">🔑 ${NOMBRES_CAMION[r.camionEspecifico] || r.camionEspecifico}</div>` : ''}
                 </div>
-                <button onclick="event.stopPropagation();removeFromGrid('${f}','${agCellKey(col,row)}')" style="background:rgba(0,0,0,.25);border:none;color:#fff;border-radius:4px;padding:2px 7px;font-size:10px;cursor:pointer;flex-shrink:0;">✕</button>
+                <div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px;flex-shrink:0;">
+                  ${_badgePercheros(r, true)}
+                  <button onclick="event.stopPropagation();removeFromGrid('${f}','${agCellKey(col,row)}')" style="background:rgba(0,0,0,.25);border:none;color:#fff;border-radius:4px;padding:2px 7px;font-size:10px;cursor:pointer;flex-shrink:0;">✕</button>
+                </div>
               </div>
             </div>`;
         }
@@ -4880,6 +4980,7 @@ function renderAgenda() {
 
   // Render del banner "Sin ubicar"
   renderSinUbicar(f);
+  _pintarPercheros('ag-percheros', f);   // v138
 }
 
 // ==================== SIN UBICAR (banner arriba de la agenda) ====================
@@ -4923,6 +5024,7 @@ function renderSinUbicar(f) {
         title="${esCancelada ? 'Cancelada — registro histórico. Clic para verla o duplicarla.' : 'Arrastrá a una celda vacía.'}">
         <span style="${textDecor}">📦 ${nombre}</span>
         <span style="opacity:.85;font-size:11px;${textDecor}">${escHtml(r.hora)}</span>
+        ${esCancelada ? '' : _badgePercheros(r, true)}
         ${etiquetaCancelada}
       </div>`;
   }).join('');
@@ -5715,6 +5817,11 @@ function confirmarHoraCambio() {
   // hora, y la limpieza de la agenda la mandaba a "Sin ubicar".
   const dstCodigo = day.cells[dstKey];
   if (dstCodigo && dstCodigo !== codigo) { alert('⚠️ Esa celda ya tiene otra reservación. Mové primero esa, o elegí una celda libre.'); cancelarHoraCambio(); return; }
+  // v138: al cambiar de horario, los percheros de esta reservación no pueden pasarse del tope.
+  if (r && _percheros(r) > 0) {
+    const _errPerch = _percherosConflicto(f, [horaFinal], _percheros(r), r.codigo);
+    if (_errPerch) { alert(_errPerch); cancelarHoraCambio(); return; }
+  }
   // Actualizar hora Y horasOcupadas — CRÍTICO: sin esto la pizarra no ve la reservación en el nuevo horario
   if (r) {
     const _horasViejas = (r.horasOcupadas || [r.hora] || []).slice();
@@ -6296,6 +6403,11 @@ async function _guardarNuevaReserva() {
     return;
   }
 
+  // v138: tope de percheros por horario (solo hay PERCHEROS_MAX).
+  const _nPerch = parseInt(document.getElementById('m-percheros')?.value) || 0;
+  const _errPerch = _percherosConflicto(fecha, horasSeleccionadas, _nPerch, null);
+  if (_errPerch) { alert(_errPerch); return; }
+
   // Normalize cost format
   let costo = document.getElementById('f-costo').value.trim();
   if (costo && !isNaN(parseFloat(costo))) {
@@ -6361,6 +6473,7 @@ async function _guardarNuevaReserva() {
     // reservación". En el próximo full sync lo reemplaza el created_at oficial de Supabase.
     _creadoEn: new Date().toISOString()
   };
+  _setPercheros(r, _nPerch);   // v138: marca 'percheros:N' en servicios
   if (_desc) {
     // v127: TODO O NADA en la nube (mt_aplicar_descuento): la reservación nueva y el uso del
     // código se guardan juntos o no se guarda ninguno. Si falla, el formulario queda abierto y
@@ -6484,9 +6597,10 @@ function verRes(idxOCodigo) {
     srvBloque += `<div class="pdf-srv"><strong>📦 EMBALAJE DE MUEBLES:</strong> Plástico stretch: ${r.embalaje.plastico} rollos | Cartón usado: ${r.embalaje.carton} pliegos | Espumas: ${r.embalaje.espuma} pliegos | Pilots: ${r.embalaje.pilot}${r.embalaje.obs ? ' | '+r.embalaje.obs : ''}</div>`;
   }
   if (r.empaque) {
-    const perc = parseInt(r.empaque.percheros) > 0 ? ` | Percheros: ${r.empaque.percheros}` : '';
+    const perc = '';   // v138: los percheros van en su propio bloque (abajo)
     srvBloque += `<div class="pdf-srv" style="border-color:#d97706;"><strong>📫 EMPAQUE DE CAJAS:</strong> Cajas: ${r.empaque.cajas} | Resmas papel: ${r.empaque.resmas} | Tape: ${r.empaque.tape} rollos | Espumas: ${r.empaque.espuma} pliegos | Guantes: ${r.empaque.guantes} pares | Pilots: ${r.empaque.pilot}${perc}${r.empaque.obs ? ' | '+r.empaque.obs : ''}</div>`;
   }
+  if (_percheros(r) > 0) srvBloque += `<div class="pdf-srv" style="border-color:#111827;"><strong>👔 PERCHEROS PARA ROPA:</strong> ${_percheros(r)}</div>`;   // v138
   document.getElementById('p-srv-bloque').innerHTML = srvBloque;
   document.getElementById('p-obs').textContent = r.obs || '—';
 
@@ -6499,8 +6613,8 @@ function verRes(idxOCodigo) {
   if (r.servicios.includes('embalaje')) msg += `\n📦 *Servicio de embalaje de muebles incluido.*`;
   if (r.servicios.includes('empaque')) {
     msg += `\n📫 *Servicio de empaque de artículos en cajas incluido.*`;
-    if (r.empaque && parseInt(r.empaque.percheros) > 0) msg += `\n👔 *Se envían ${r.empaque.percheros} perchero(s) metálico(s) para transportar ropa.*`;
-  }  msg += `\n\nEl pago del movimiento se realiza en efectivo al finalizar el transporte, por transferencia bancaria antes de terminar la descarga de la unidad, o con sus tarjetas de crédito y débito VISA o Mastercard, por botón de pago electrónico por este medio.\n\n`;
+  }
+  if (_percheros(r) > 0) msg += `\n👔 *${_txtPercherosWA(r)}*`;  msg += `\n\nEl pago del movimiento se realiza en efectivo al finalizar el transporte, por transferencia bancaria antes de terminar la descarga de la unidad, o con sus tarjetas de crédito y débito VISA o Mastercard, por botón de pago electrónico por este medio.\n\n`;
   msg += `Le facilito nuestra información bancaria:\n*BANCO CUSCATLÁN*\n- Nombre: MUDANZAS TECLEÑAS S.A. DE C.V.\n- Cuenta corriente, persona jurídica\n- Número de cuenta: 346-301-000004045\n- mudanzasteclenas@hotmail.com\n\n*BANCO AGRÍCOLA*\n- Nombre: MUDANZAS TECLEÑAS S.A. DE C.V.\n- Cuenta corriente, persona jurídica\n- Número de cuenta: 005280005521\n\n*BANCO DE AMÉRICA CENTRAL (BAC)*\n- Nombre: MUDANZAS TECLEÑAS S.A. DE C.V.\n- Cuenta corriente, persona jurídica\n- Número de cuenta: 201659943\n\n📷 *Imagen con nuestras cuentas:* ${URL_CUENTAS_WA}\n\n`;
   // Vendedor: usar el de la reserva si existe, sino el usuario logueado
   const vendedorWA = (r.vendedor || (typeof usuarioActual !== 'undefined' && usuarioActual && usuarioActual.nombre) || '').trim();
@@ -6674,6 +6788,7 @@ function cargarEdicion() {
   document.getElementById('e-fecha').value = r.fecha || '';
   document.getElementById('e-costo').value = r.costo || '';
   document.getElementById('e-personal').value = r.personal || '5';
+  { const ePer = document.getElementById('e-percheros'); if (ePer) ePer.value = String(Math.min(PERCHEROS_MAX, _percheros(r))); }   // v138
   document.getElementById('e-unidad').value = r.unidad || 'grande';
   // FIX (2026-06-29): rampa hidráulica (solo grande) y camión específico, igual que al crear.
   const eRampa = document.getElementById('e-rampa'); if (eRampa) eRampa.value = r.rampa || 'sin rampa hidráulica';
@@ -6827,6 +6942,19 @@ async function guardarEdicion() {   // v129: async — el PIN de admin lo verifi
     }
   }
 
+  // v138: tope de percheros por horario. Solo se revisa si cambió algo que lo afecte (cantidad,
+  // fecha u horarios), para no trabar ediciones que no tienen que ver.
+  const oldPercheros = _percheros(r);
+  const _ePer = document.getElementById('e-percheros');
+  let newPercheros = _ePer ? (parseInt(_ePer.value) || 0) : oldPercheros;
+  // Reservación vieja con más de PERCHEROS_MAX (venía de Empaque, 3-5): el selector solo llega a 2;
+  // si no lo tocaron, se deja como estaba (no cuenta como cambio).
+  if (oldPercheros > PERCHEROS_MAX && newPercheros === PERCHEROS_MAX) newPercheros = oldPercheros;
+  if (newPercheros > 0 && (newPercheros !== oldPercheros || fechaCambio || horasCambiaron)) {
+    const _errPerch = _percherosConflicto(newFecha, horasEdit, newPercheros, r.codigo);
+    if (_errPerch) { alert(_errPerch); return; }
+  }
+
   r.nombre = nombre;
   r.apellido = document.getElementById('e-apellido').value.trim();
   r.tel = tel;
@@ -6862,6 +6990,10 @@ async function guardarEdicion() {   // v129: async — el PIN de admin lo verifi
   }
   r.costo = costo;
   r.personal = document.getElementById('e-personal').value || '5';
+  if (newPercheros !== oldPercheros) {   // v138
+    _setPercheros(r, newPercheros);
+    _logAudit(r.codigo, 'cambio_percheros', `${oldPercheros} → ${newPercheros} perchero(s)`);
+  }
   r.unidad = document.getElementById('e-unidad').value;
   // FIX (2026-06-29): guardar rampa (solo aplica a grande) y camión específico desde el
   // formulario de edición, igual que al crear. Antes no se podían cambiar al editar.
@@ -7115,8 +7247,8 @@ function generarMensajeWhatsApp(r) {
   if (r.servicios && r.servicios.includes('embalaje')) msg += `\n📦 *Servicio de embalaje de muebles incluido.*`;
   if (r.servicios && r.servicios.includes('empaque')) {
     msg += `\n📫 *Servicio de empaque de artículos en cajas incluido.*`;
-    if (r.empaque && parseInt(r.empaque.percheros) > 0) msg += `\n👔 *Se envían ${r.empaque.percheros} perchero(s) metálico(s) para transportar ropa.*`;
   }
+  if (_percheros(r) > 0) msg += `\n👔 *${_txtPercherosWA(r)}*`;
   msg += `\n\nEl pago del movimiento se realiza en efectivo al finalizar el transporte, por transferencia bancaria antes de terminar la descarga de la unidad, o con sus tarjetas de crédito y débito VISA o Mastercard, por botón de pago electrónico por este medio.\n\n`;
   msg += `Le facilito nuestra información bancaria:\n*BANCO CUSCATLÁN*\n- Nombre: MUDANZAS TECLEÑAS S.A. DE C.V.\n- Cuenta corriente, persona jurídica\n- Número de cuenta: 346-301-000004045\n- mudanzasteclenas@hotmail.com\n\n*BANCO AGRÍCOLA*\n- Nombre: MUDANZAS TECLEÑAS S.A. DE C.V.\n- Cuenta corriente, persona jurídica\n- Número de cuenta: 005280005521\n\n*BANCO DE AMÉRICA CENTRAL (BAC)*\n- Nombre: MUDANZAS TECLEÑAS S.A. DE C.V.\n- Cuenta corriente, persona jurídica\n- Número de cuenta: 201659943\n\n📷 *Imagen con nuestras cuentas:* ${URL_CUENTAS_WA}\n\n`;
   const vendedor = (r.vendedor || (typeof usuarioActual !== 'undefined' && usuarioActual && usuarioActual.nombre) || '').trim();
@@ -7509,7 +7641,8 @@ function duplicarReserva() {
       if (typeof selectTipoCliente === 'function') selectTipoCliente(tcKey);
 
       // Servicios (transporte/embalaje/empaque) + materiales
-      srvActivos = new Set(orig.servicios && orig.servicios.length ? orig.servicios : ['transporte']);
+      srvActivos = new Set((orig.servicios && orig.servicios.length ? orig.servicios : ['transporte']).filter(s => !_esMarcaPercheros(s)));
+      if (!srvActivos.size) srvActivos.add('transporte');
       ['transporte','embalaje','empaque'].forEach(s => {
         const stab = document.getElementById('stab-'+s); const panel = document.getElementById('panel-'+s);
         if (stab) stab.classList.toggle('active', srvActivos.has(s));
@@ -7522,8 +7655,9 @@ function duplicarReserva() {
       if (orig.empaque) {
         set('m-cajas', orig.empaque.cajas); set('m-resmas', orig.empaque.resmas); set('m-tape', orig.empaque.tape);
         set('m-pilot-emp', orig.empaque.pilot); set('m-espuma-emp', orig.empaque.espuma); set('m-guantes', orig.empaque.guantes);
-        set('m-percheros', orig.empaque.percheros); set('m-obs-emp', orig.empaque.obs);
+        set('m-obs-emp', orig.empaque.obs);
       }
+      set('m-percheros', String(Math.min(PERCHEROS_MAX, _percheros(orig))));   // v138
       // Mensaje guía (v110: si el original está cancelado, este ES el flujo de reagendar)
       alert((_esCancelada(orig)
         ? '📋 Reagendando un servicio CANCELADO.\n\nEl formulario quedó precargado con los datos del cliente. Cambiá la fecha (y lo que necesites) y guardá: se crea una reservación NUEVA con código propio.\n\nLa cancelada original queda intacta en el historial.'
@@ -8390,6 +8524,7 @@ function renderPD() {
   // venías de recargar la pizarra o de editar un slot. El render de stats va aislado: si algo
   // falla adentro NO debe impedir que se vea la pizarra.
   try { renderStats2(f); } catch(e) { console.warn('render stats pd error:', e); }
+  _pintarPercheros('pd-percheros', f);   // v138
 
   // Pizarra
   const piz = document.getElementById('pd-pizarra');
@@ -8487,6 +8622,7 @@ function renderPDSinAsignar(f) {
         title="Clic para ver detalles. Asignalo a un equipo en la pizarra abajo.">
         <span>📦 ${esc(nombre)}</span>
         <span style="opacity:.85;font-size:11px;">${esc(horaTxt)}</span>
+        ${_badgePercheros(r, true)}
         ${_costoModificado(r.codigo) ? `<span title="Costo modificado" style="font-size:10px;">✏️</span>` : ''}
         <span style="background:rgba(0,0,0,.2);padding:1px 6px;border-radius:10px;font-size:10px;">$${_costoActual(r).toFixed(2)}</span>
       </div>`;
@@ -8578,7 +8714,7 @@ function buildColumnaTV(col, idx, f) {
     const uLbl = r.unidad === 'mediano' ? 'MEDIANO' : r.unidad === 'grande' ? 'GRANDE' : 'PEQUEÑO';
     const uCls = r.unidad === 'mediano' ? 'u-mediano' : r.unidad === 'grande' ? 'u-grande' : 'u-pequeno';
     return `<div class="tv-pz-slot">
-      <div class="tv-pz-hora">${customHora ? esc(customHora) : h}${isSecondary ? ' <span class="tv-pz-cont">⏰ CONT.</span>' : ''}<span class="tv-pz-unidad ${uCls}">${uLbl}</span></div>
+      <div class="tv-pz-hora">${customHora ? esc(customHora) : h}${isSecondary ? ' <span class="tv-pz-cont">⏰ CONT.</span>' : ''}<span class="tv-pz-unidad ${uCls}">${uLbl}</span> ${_badgePercheros(r, true)}</div>
       <div class="tv-pz-carga">📦 ${esc(r.carga)}</div>
       <div class="tv-pz-descarga">🏠 ${esc(r.descarga)}</div>
       <div class="tv-pz-meta">
@@ -8764,7 +8900,7 @@ function buildColumna2(col, idx, f) {
         </div>
         <div style="font-size:10px;font-weight:800;color:${isSecondaryHora ? '#1e4fa0' : '#16a34a'};">${isSecondaryHora ? '⏰ CONTINÚA' : '✅ ASIGNADO'} · ${asignadaR.codigo}${asignadaR.vendedor ? ` <span style="color:#1e4fa0;font-weight:600;">· 👤 ${asignadaR.vendedor}</span>` : ''}</div>
         <div style="font-size:12px;font-weight:700;color:#1a2236;margin-top:2px;">${escHtml(asignadaR.nombre)} ${escHtml(asignadaR.apellido)} <span style="font-size:11px;font-weight:600;color:#6b7280;">· 📞 ${escHtml(asignadaR.tel)}</span></div>
-        <div style="margin-top:4px;">${uTag} ${_badgeCostoMod(asignadaR.codigo, false)}</div>
+        <div style="margin-top:4px;">${uTag} ${_badgePercheros(asignadaR, false)} ${_badgeCostoMod(asignadaR.codigo, false)}</div>
         <div style="font-size:11px;color:#6b7280;margin-top:3px;">📦 ${escHtml(asignadaR.carga)}</div>
         <div style="font-size:11px;color:#6b7280;">🏠 ${escHtml(asignadaR.descarga)}</div>
         ${!isSecondaryHora ? `<div style="margin-top:4px;">${_precioPizarra(asignadaR, 12, '#16a34a')}</div>` : `<div style="font-size:10px;color:#1e4fa0;font-weight:600;margin-top:4px;">Precio en horario principal</div>`}
@@ -8791,7 +8927,7 @@ function buildColumna2(col, idx, f) {
         <div style="font-size:12px;font-weight:700;color:#1a2236;margin-top:2px;">${escHtml(r.nombre)} ${escHtml(r.apellido)} <span style="font-size:11px;font-weight:600;color:#6b7280;">· 📞 ${escHtml(r.tel)}</span></div>
         <div style="font-size:11px;color:#6b7280;margin-top:2px;">📦 ${escHtml(r.carga)}</div>
         <div style="font-size:11px;color:#6b7280;">🏠 ${escHtml(r.descarga)}</div>
-        <div style="margin-top:3px;display:flex;align-items:center;gap:5px;flex-wrap:wrap;">${_precioPizarra(r, 12, '#16a34a')}${_badgeCostoMod(r.codigo, true)}</div>
+        <div style="margin-top:3px;display:flex;align-items:center;gap:5px;flex-wrap:wrap;">${_precioPizarra(r, 12, '#16a34a')}${_badgeCostoMod(r.codigo, true)}${_badgePercheros(r, false)}</div>
         ${r.obs?`<div style="font-size:10px;color:#d97706;margin-top:2px;font-style:italic;">📝 ${escHtml(r.obs)}</div>`:''}
       </div>`).join('');
 
@@ -8807,7 +8943,7 @@ function buildColumna2(col, idx, f) {
             <div style="font-size:12px;font-weight:700;color:#1a2236;margin-top:2px;">${escHtml(r.nombre)} ${escHtml(r.apellido)} <span style="font-size:11px;font-weight:600;color:#6b7280;">· 📞 ${escHtml(r.tel)}</span></div>
             <div style="font-size:11px;color:#6b7280;">📦 ${escHtml(r.carga)}</div>
             <div style="font-size:11px;color:#6b7280;">🏠 ${escHtml(r.descarga)}</div>
-            <div style="margin-top:3px;display:flex;align-items:center;gap:5px;flex-wrap:wrap;">${_precioPizarra(r, 12, '#d97706')}${_badgeCostoMod(r.codigo, true)}</div>
+            <div style="margin-top:3px;display:flex;align-items:center;gap:5px;flex-wrap:wrap;">${_precioPizarra(r, 12, '#d97706')}${_badgeCostoMod(r.codigo, true)}${_badgePercheros(r, false)}</div>
             ${r.obs?`<div style="font-size:10px;color:#d97706;margin-top:2px;font-style:italic;">📝 ${escHtml(r.obs)}</div>`:''}
           </div>`).join('')}
       </div>` : '';
@@ -8831,7 +8967,7 @@ function buildColumna2(col, idx, f) {
           </div>
           ${asignadaR ? `
           <div style="margin-top:5px;">
-            <div style="margin-bottom:3px;">${uTag}</div>
+            <div style="margin-bottom:3px;display:flex;align-items:center;gap:5px;flex-wrap:wrap;">${uTag}${_badgePercheros(asignadaR, false)}</div>
             <div style="font-size:12px;font-weight:700;color:#1a2236;line-height:1.25;word-break:break-word;">${escHtml(asignadaR.nombre)} ${escHtml(asignadaR.apellido||'')}</div>
             <div style="font-family:'Barlow Condensed',sans-serif;font-size:15px;font-weight:900;color:#1e4fa0;letter-spacing:.03em;line-height:1.2;margin-top:2px;word-break:break-word;">📞 ${escHtml(asignadaR.tel)}</div>
             <div style="font-size:11px;color:#6b7280;margin-top:3px;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;word-break:break-word;">📦 ${escHtml(asignadaR.carga)}</div>
@@ -8895,7 +9031,7 @@ function buildColumna2(col, idx, f) {
       ${extrasAsignados.map(x => `
         <div style="background:#fff7ed;border:1px solid #fed7aa;${_costoModificado(x.r.codigo)?'border-left:4px solid #0891b2;':''}border-radius:7px;padding:6px 9px;margin-bottom:5px;display:flex;justify-content:space-between;align-items:center;gap:6px;">
           <div style="min-width:0;cursor:pointer;flex:1;" onclick="verRes('${x.r.codigo}')">
-            <div style="font-size:11px;font-weight:700;color:#92400e;">${escHtml(x.r.nombre)} ${escHtml(x.r.apellido||'')} · ${x.r.hora} ${_badgeCostoMod(x.r.codigo, true)}</div>
+            <div style="font-size:11px;font-weight:700;color:#92400e;">${escHtml(x.r.nombre)} ${escHtml(x.r.apellido||'')} · ${x.r.hora} ${_badgeCostoMod(x.r.codigo, true)} ${_badgePercheros(x.r, true)}</div>
             <div style="font-size:10px;color:#6b7280;">📞 ${escHtml(x.r.tel)} · ${_precioPizarra(x.r, 10, '#6b7280')} · ${x.r.codigo}</div>
           </div>
           <select onchange="updateServicioExtraMetodo('${f}',${idx},'${x.r.codigo}',this.value)" title="¿Cómo se recibió el dinero?"
@@ -12923,6 +13059,7 @@ function imprimirPD() {
           <div class="dir"><span class="dir-icon">&#9660;</span>${escHtml(r.descarga)}</div>
         </div>
         <div class="cliente">${escHtml(r.nombre)} ${escHtml(r.apellido)} &nbsp;|&nbsp; ${escHtml(r.tel)}</div>
+        ${_percheros(r) > 0 ? `<div style="font-size:8pt;font-weight:900;">👔 LLEVAR ${_percheros(r)} PERCHERO${_percheros(r) > 1 ? 'S' : ''}</div>` : ''}
         ${r.obs?`<div class="obs">&#9888; ${escHtml(r.obs)}</div>`:''}
       </div>`;
     }).join('');
