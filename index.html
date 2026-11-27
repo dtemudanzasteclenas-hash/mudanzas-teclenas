@@ -1011,7 +1011,7 @@ body.tv-mode .tv-pz-total-val{font-size:16px;font-weight:900;color:#fff;letter-s
 
     <!-- Resumen mensual -->
     <div style="margin-top:18px;text-align:center;">
-      <button onclick="descargarReporteDia()" style="background:#1e4fa0;color:#fff;border:none;border-radius:8px;padding:10px 24px;font-size:14px;font-weight:800;font-family:'Barlow',sans-serif;cursor:pointer;letter-spacing:.03em;">📋 Descargar Reporte del Día (PDF)</button>
+      <button id="btn-reporte-dia" onclick="_clicReporteDia(this)" style="background:#1e4fa0;color:#fff;border:none;border-radius:8px;padding:10px 24px;font-size:14px;font-weight:800;font-family:'Barlow',sans-serif;cursor:pointer;letter-spacing:.03em;">📋 Descargar Reporte del Día (PDF)</button>
     </div>
 
     <!-- Total global cuaderno -->
@@ -3075,7 +3075,7 @@ async function cerrarSesion() {
 // ==================== DATA ==
 // ==================== DATA (continued) ====================
 // Version de la app — si cambia, limpia cache local de datos volatiles
-const APP_VERSION = '2026-11-24-v138';
+const APP_VERSION = '2026-11-26-v139';
 // Escape HTML global (seguridad): evita que datos de cliente (nombre, dirección, notas) con
 // caracteres < > & " ' rompan el HTML o ejecuten código al pintarse en innerHTML.
 // Usar SIEMPRE al interpolar texto libre del cliente en renders de la UI viva.
@@ -10202,10 +10202,10 @@ function renderCuentas(f) {
       badge.style.cssText = 'font-size:11px;font-weight:800;padding:3px 10px;border-radius:20px;background:#fef2f2;color:#d42b2b;';
       detalle.innerHTML = `<div style="background:#fef2f2;border-radius:6px;padding:8px 12px;margin-top:4px;">
         ${diffs.map(d => `<div style="display:flex;justify-content:space-between;font-size:11px;font-weight:700;color:#d42b2b;margin-bottom:2px;">
-          <span>${d.cuenta}</span><span>${d.diff>0?'+':''}$${d.diff.toFixed(2)}</span>
+          <span>${d.cuenta}</span><span>${_fmtDif(d.diff)}</span>
         </div>`).join('')}
         <div style="border-top:1px solid #d42b2b44;padding-top:4px;margin-top:4px;display:flex;justify-content:space-between;font-size:12px;font-weight:900;color:#d42b2b;">
-          <span>DIFERENCIA TOTAL</span><span>${totalDiff>0?'+':''}$${totalDiff.toFixed(2)}</span>
+          <span>DIFERENCIA TOTAL</span><span>${_fmtDif(totalDiff)}</span>
         </div>
       </div>`;
     }
@@ -10299,7 +10299,7 @@ function renderDescuadres(dias) {
     const k = compensa[f + '|' + c];
     return '<span title="' + (k ? 'Se anula EXACTO con el ' + _fechaCorta(k.con) + ': casi seguro fue un error de conteo, no dinero perdido.' : '') + '" style="font-weight:800;color:' +
       (k ? '#2563eb' : (Math.abs(v) <= 0.01 ? '#16a34a' : (v < 0 ? '#d42b2b' : '#d97706'))) + ';">' +
-      (v > 0 ? '+' : '') + '$' + v.toFixed(2) + (k ? ' <span style="font-size:9px;font-weight:900;">⇄</span>' : '') + '</span>';
+      _fmtDif(v) + (k ? ' <span style="font-size:9px;font-weight:900;">⇄</span>' : '') + '</span>';
   };
   cont.innerHTML =
     '<div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;font-size:11px;">' +
@@ -12510,46 +12510,74 @@ function _recalcDesde(fecha){
 // "(2)", "(3)", etc.
 const _FS_DB = 'mt_fs', _FS_STORE = 'handles', _FS_KEY_REPORTES = 'carpeta-reporte-diario';
 
-function _fsAbrirDB() {
+// v139 (2026-11-26): "el botón del Reporte del Día no hace nada". Causa medida en la compu de la
+// oficina: la carpeta "REPORTE DIARIO" que el navegador tenía recordada dejó de responder —
+// `queryPermission()` sobre ese handle NO devolvía ni sí ni no, se quedaba esperando PARA SIEMPRE.
+// Como descargarReporteDia espera esa respuesta ANTES de armar el PDF, el clic quedaba colgado sin
+// ningún aviso. Regla nueva: NINGUNA operación con la carpeta puede esperar sin límite. Si una se
+// pasa de su tiempo, se olvida esa carpeta y el PDF se baja a DESCARGAS — el reporte sale SIEMPRE.
+function _conLimite(promesa, ms, que) {
   return new Promise((res, rej) => {
+    const t = setTimeout(() => rej(new Error('TIEMPO AGOTADO: ' + que)), ms);
+    Promise.resolve(promesa).then(v => { clearTimeout(t); res(v); }, e => { clearTimeout(t); rej(e); });
+  });
+}
+// v139: una diferencia negativa se escribe −$14.01 (antes salía "$-14.01").
+function _fmtDif(v) { v = parseFloat(v) || 0; if (Math.abs(v) < 0.005) return '$0.00'; return (v > 0 ? '+' : '−') + '$' + Math.abs(v).toFixed(2); }
+const _esTiempoAgotado = (e) => !!(e && /^TIEMPO AGOTADO/.test(e.message || ''));
+let _fsCarpetaColgada = false;   // la carpeta recordada no respondió en este intento
+
+function _fsAbrirDB() {
+  return _conLimite(new Promise((res, rej) => {
     const r = indexedDB.open(_FS_DB, 1);
     r.onupgradeneeded = () => { try { r.result.createObjectStore(_FS_STORE); } catch(e) {} };
     r.onsuccess = () => res(r.result);
     r.onerror = () => rej(r.error);
-  });
+    r.onblocked = () => rej(new Error('IndexedDB bloqueada'));
+  }), 3000, 'abrir la memoria de la carpeta');
 }
 async function _fsLeerHandle(clave) {
   try {
     const db = await _fsAbrirDB();
-    return await new Promise((res, rej) => {
+    return await _conLimite(new Promise((res, rej) => {
       const q = db.transaction(_FS_STORE, 'readonly').objectStore(_FS_STORE).get(clave);
       q.onsuccess = () => res(q.result || null); q.onerror = () => rej(q.error);
-    });
+    }), 3000, 'leer la carpeta recordada');
   } catch(e) { return null; }
 }
 async function _fsGuardarHandle(clave, h) {
   try {
     const db = await _fsAbrirDB();
-    await new Promise((res, rej) => {
+    await _conLimite(new Promise((res, rej) => {
       const t = db.transaction(_FS_STORE, 'readwrite');
       t.objectStore(_FS_STORE).put(h, clave);
       t.oncomplete = () => res(); t.onerror = () => rej(t.error);
-    });
+    }), 3000, 'recordar la carpeta');
   } catch(e) { console.warn('no se pudo recordar la carpeta:', e); }
 }
 async function _fsTienePermiso(h, pedir) {
   if (!h || typeof h.queryPermission !== 'function') return false;
   const opt = { mode: 'readwrite' };
   try {
-    if (await h.queryPermission(opt) === 'granted') return true;
+    // v139: con límite. Una carpeta recordada que ya no responde se marca como COLGADA.
+    if (await _conLimite(h.queryPermission(opt), 2500, 'consultar el permiso de la carpeta') === 'granted') return true;
     if (!pedir) return false;
-    return (await h.requestPermission(opt)) === 'granted';
-  } catch(e) { return false; }
+    // Acá el navegador le pregunta al usuario: se le da tiempo de sobra para contestar.
+    return (await _conLimite(h.requestPermission(opt), 60000, 'pedir el permiso de la carpeta')) === 'granted';
+  } catch(e) { if (_esTiempoAgotado(e)) { _fsCarpetaColgada = true; console.warn('carpeta de reportes:', e.message); } return false; }
 }
 // Devuelve el handle de la carpeta destino, o null si el navegador no puede o el usuario canceló.
 async function _fsCarpetaReportes(pedirSiFalta) {
+  _fsCarpetaColgada = false;
   const guardada = await _fsLeerHandle(_FS_KEY_REPORTES);
   if (guardada && await _fsTienePermiso(guardada, true)) return guardada;
+  if (_fsCarpetaColgada) {
+    // v139: la carpeta recordada no responde → se olvida (la próxima vez se vuelve a elegir) y
+    // ESTE reporte se baja a Descargas ya mismo. No se abre el explorador ahora: el clic del
+    // usuario ya "venció" esperando a la carpeta y el navegador lo rechazaría.
+    await _fsGuardarHandle(_FS_KEY_REPORTES, null);
+    return null;
+  }
   if (!pedirSiFalta || typeof window.showDirectoryPicker !== 'function') return null;
   alert('📁 Elegí dónde guardar los reportes.\n\nSe abre el explorador: seleccioná (o creá) en el ESCRITORIO la carpeta "REPORTE DIARIO" y dale "Seleccionar carpeta".\n\nEsto se pregunta UNA SOLA VEZ en esta computadora; después los reportes se guardan solos ahí.');
   try {
@@ -12557,7 +12585,7 @@ async function _fsCarpetaReportes(pedirSiFalta) {
     let destino = elegida;
     // Si eligió el Escritorio (u otra carpeta) en vez de "REPORTE DIARIO", se crea/usa adentro.
     if (!/^\s*reporte\s+diario\s*$/i.test(elegida.name || '')) {
-      try { destino = await elegida.getDirectoryHandle('REPORTE DIARIO', { create: true }); } catch(e) { destino = elegida; }
+      try { destino = await _conLimite(elegida.getDirectoryHandle('REPORTE DIARIO', { create: true }), 8000, 'crear la carpeta REPORTE DIARIO'); } catch(e) { destino = elegida; }
     }
     await _fsGuardarHandle(_FS_KEY_REPORTES, destino);
     return destino;
@@ -12573,8 +12601,8 @@ async function cambiarCarpetaReporteDiario() {
 async function _fsNombreLibre(dir, base) {
   let n = base + '.pdf';
   for (let i = 2; i <= 200; i++) {
-    try { await dir.getFileHandle(n); }        // existe → probar el siguiente
-    catch(e) { return n; }                     // NotFoundError → está libre
+    try { await _conLimite(dir.getFileHandle(n), 5000, 'revisar la carpeta de reportes'); }   // existe → probar el siguiente
+    catch(e) { if (_esTiempoAgotado(e)) throw e; return n; }   // NotFoundError → está libre (v139: si la carpeta no responde, se avisa arriba)
     n = base + ' (' + i + ').pdf';
   }
   return base + ' (' + Date.now() + ').pdf';
@@ -12621,10 +12649,10 @@ async function _pdfBlobDesdeHTML(htmlCuerpo) {
       jsPDF: { unit: 'mm', format: 'letter', orientation: 'portrait' },
       pagebreak: { mode: ['css', 'legacy'] }
     }).from(cont).toCanvas();
-    const canvas = await w.get('canvas');
+    const canvas = await _conLimite(w.get('canvas'), 60000, 'armar el PDF');
     if (!canvas || !canvas.width || !canvas.height) throw new Error('el PDF salió en blanco (canvas vacío)');
     if (!_canvasTieneTinta(canvas)) throw new Error('el PDF salió en blanco (la hoja no tiene nada dibujado)');
-    return await w.outputPdf('blob');
+    return await _conLimite(w.outputPdf('blob'), 60000, 'armar el PDF');
   } finally {
     envoltorio.remove();
     window.scrollTo(scrollPrevio.x, scrollPrevio.y);
@@ -12654,13 +12682,18 @@ function _canvasTieneTinta(canvas) {
 async function _guardarPdfReporte(blob, base, dir) {
   if (dir) {
     try {
+      // v139: cada paso con límite — si la carpeta se cuelga, el PDF se descarga normal.
       const nombre = await _fsNombreLibre(dir, base);
-      const fh = await dir.getFileHandle(nombre, { create: true });
-      const w = await fh.createWritable();
-      await w.write(blob);
-      await w.close();
+      const fh = await _conLimite(dir.getFileHandle(nombre, { create: true }), 8000, 'crear el archivo en la carpeta');
+      const w = await _conLimite(fh.createWritable(), 8000, 'abrir el archivo en la carpeta');
+      await _conLimite(w.write(blob), 30000, 'escribir el PDF en la carpeta');
+      await _conLimite(w.close(), 15000, 'cerrar el PDF en la carpeta');
       return 'carpeta "' + (dir.name || 'REPORTE DIARIO') + '" · archivo: ' + nombre;
-    } catch(e) { console.warn('no se pudo escribir en la carpeta, se descarga normal:', e); }
+    } catch(e) {
+      console.warn('no se pudo escribir en la carpeta, se descarga normal:', e);
+      // Carpeta que no responde → se olvida, para que la próxima vez se elija de nuevo.
+      if (_esTiempoAgotado(e)) { _fsCarpetaColgada = true; try { await _fsGuardarHandle(_FS_KEY_REPORTES, null); } catch(_){} }
+    }
   }
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
@@ -12691,6 +12724,24 @@ function _imprimirEnIframeBlob(fullDocument) {
     document.body.appendChild(ifr);
     return true;
   } catch(e) { console.warn('iframe impresion:', e); return false; }
+}
+
+// v139: el botón pasa por acá. Muestra "Generando…", no deja apretar dos veces a la vez y, si
+// algo revienta, lo DICE (antes un error dentro del reporte dejaba el botón mudo).
+let _reporteDiaEnCurso = false;
+async function _clicReporteDia(btn) {
+  if (_reporteDiaEnCurso) return;
+  _reporteDiaEnCurso = true;
+  const txt = btn ? btn.innerHTML : '';
+  if (btn) { btn.disabled = true; btn.style.opacity = '.65'; btn.style.cursor = 'wait'; btn.innerHTML = '⏳ Generando reporte…'; }
+  try { await descargarReporteDia(); }
+  catch(e) {
+    console.error('reporte del día:', e);
+    alert('⚠️ No se pudo generar el Reporte del Día.\n\nMotivo: ' + ((e && e.message) || e) + '\n\nVersión: ' + APP_VERSION);
+  } finally {
+    _reporteDiaEnCurso = false;
+    if (btn) { btn.disabled = false; btn.style.opacity = ''; btn.style.cursor = 'pointer'; btn.innerHTML = txt; }
+  }
 }
 
 // ==================== REPORTE COMPLETO DEL DÍA (PDF) ====================
@@ -12845,7 +12896,7 @@ async function descargarReporteDia() {
       <td style="padding:1.5mm 3mm;border-bottom:1px solid #e0e0e0;text-align:right;">$${vAb.toFixed(2)}</td>
       <td style="padding:1.5mm 3mm;border-bottom:1px solid #e0e0e0;text-align:right;">$${vCe.toFixed(2)}</td>
       <td style="padding:1.5mm 3mm;border-bottom:1px solid #e0e0e0;text-align:right;font-weight:800;color:#1a3a6b;">${tieneReal?'$'+vReal.toFixed(2):'—'}</td>
-      <td style="padding:1.5mm 3mm;border-bottom:1px solid #e0e0e0;text-align:right;font-weight:700;color:${desc===null?'#999':(Math.abs(desc)<0.01?'#16a34a':'#d42b2b')};">${desc===null?'—':((desc>0?'+':'')+'$'+desc.toFixed(2))}</td>
+      <td style="padding:1.5mm 3mm;border-bottom:1px solid #e0e0e0;text-align:right;font-weight:700;color:${desc===null?'#999':(Math.abs(desc)<0.01?'#16a34a':'#d42b2b')};">${desc===null?'—':_fmtDif(desc)}</td>
     </tr>`;
   }).join('');
   // ===== Sección 3-bis (v104): MODIFICACIONES DE COSTO de los servicios de ESTE día =====
@@ -12911,7 +12962,7 @@ async function descargarReporteDia() {
     <table style="width:100%;border-collapse:collapse;font-size:9pt;">
       <thead><tr style="background:#1a3a6b;color:#fff;"><th style="padding:2mm 3mm;text-align:left;">Cuenta</th><th style="padding:2mm 3mm;text-align:right;">Abrimos</th><th style="padding:2mm 3mm;text-align:right;">Cerramos (auto)</th><th style="padding:2mm 3mm;text-align:right;">Conteo real</th><th style="padding:2mm 3mm;text-align:right;">Descuadre</th></tr></thead>
       <tbody>${cuentasRows}</tbody>
-      <tfoot><tr style="background:#f0f4fa;font-weight:900;"><td style="padding:2mm 3mm;">TOTAL</td><td style="padding:2mm 3mm;text-align:right;">$${tAb.toFixed(2)}</td><td style="padding:2mm 3mm;text-align:right;">$${tCe.toFixed(2)}</td><td style="padding:2mm 3mm;text-align:right;color:#1a3a6b;">${hayReal?'$'+tReal.toFixed(2):'—'}</td><td style="padding:2mm 3mm;text-align:right;color:${!hayReal?'#999':(Math.abs(tDesc)<0.01?'#16a34a':'#d42b2b')};">${hayReal?((tDesc>0?'+':'')+'$'+tDesc.toFixed(2)):'—'}</td></tr></tfoot>
+      <tfoot><tr style="background:#f0f4fa;font-weight:900;"><td style="padding:2mm 3mm;">TOTAL</td><td style="padding:2mm 3mm;text-align:right;">$${tAb.toFixed(2)}</td><td style="padding:2mm 3mm;text-align:right;">$${tCe.toFixed(2)}</td><td style="padding:2mm 3mm;text-align:right;color:#1a3a6b;">${hayReal?'$'+tReal.toFixed(2):'—'}</td><td style="padding:2mm 3mm;text-align:right;color:${!hayReal?'#999':(Math.abs(tDesc)<0.01?'#16a34a':'#d42b2b')};">${hayReal?_fmtDif(tDesc):'—'}</td></tr></tfoot>
     </table>
     ${linkPend>0?`<div style="margin-top:2mm;font-size:8pt;color:#6d28d9;font-weight:700;">⏳ TARJETA pendiente hoy: $${linkPend.toFixed(2)} — cae mañana en CUSCATLAN.</div>`:''}
     ${!hayReal?`<div style="margin-top:2mm;font-size:8pt;color:#d97706;font-style:italic;">No se ha ingresado el CONTEO REAL de este día.</div>`:''}`;
@@ -12959,7 +13010,11 @@ async function descargarReporteDia() {
     try {
       const donde = await _guardarPdfReporte(_blob, _baseNombre, _dirDestino);
       alert('✅ Reporte guardado en ' + donde
-        + (_dirDestino ? '' : '\n\n(Tu navegador no permite elegir carpeta; el archivo quedó en Descargas con el nombre correcto.)'));
+        + (/DESCARGAS/.test(donde)
+            ? (_fsCarpetaColgada
+                ? '\n\n(La carpeta "REPORTE DIARIO" que estaba guardada no respondió, así que el archivo quedó en Descargas. La próxima vez el programa te pide elegir la carpeta de nuevo.)'
+                : '\n\n(No se usó la carpeta "REPORTE DIARIO"; el archivo quedó en Descargas con el nombre correcto.)')
+            : ''));
       return;
     } catch(e) { _motivoFallo = 'no se pudo guardar el archivo: ' + ((e && e.message) || e); console.warn('guardado del PDF:', e); }
   }
