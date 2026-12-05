@@ -3075,7 +3075,7 @@ async function cerrarSesion() {
 // ==================== DATA ==
 // ==================== DATA (continued) ====================
 // Version de la app — si cambia, limpia cache local de datos volatiles
-const APP_VERSION = '2026-11-26-v139';
+const APP_VERSION = '2026-12-05-v140';
 // Escape HTML global (seguridad): evita que datos de cliente (nombre, dirección, notas) con
 // caracteres < > & " ' rompan el HTML o ejecuten código al pintarse en innerHTML.
 // Usar SIEMPRE al interpolar texto libre del cliente en renders de la UI viva.
@@ -7753,6 +7753,9 @@ const MOTORISTAS = new Set([
   'Luis Alonso Garcia Alvarado',
   'Jose Roberto García Alvarado',
   'Fabio Jose González Coto',
+  // v140 (2026-12-05): Francisco saco su licencia (D Liviana, 1a vez, expedida 30-nov-2026,
+  // vence 09-2031) y pasa a ser motorista. El nombre es IDENTICO al de EMPLEADOS.
+  'Francisco Antonio Rosales Vega',
 ]);
 
 // ==================== NOMBRE CON QUE SE MUESTRA CADA EMPLEADO (v114) ====================
