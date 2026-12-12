@@ -3076,7 +3076,7 @@ async function cerrarSesion() {
 // ==================== DATA ==
 // ==================== DATA (continued) ====================
 // Version de la app — si cambia, limpia cache local de datos volatiles
-const APP_VERSION = '2026-12-12-v142';
+const APP_VERSION = '2026-12-12-v143';
 // Escape HTML global (seguridad): evita que datos de cliente (nombre, dirección, notas) con
 // caracteres < > & " ' rompan el HTML o ejecuten código al pintarse en innerHTML.
 // Usar SIEMPRE al interpolar texto libre del cliente en renders de la UI viva.
@@ -4108,7 +4108,7 @@ function imprimirCambiosPrecioDia() {
     return `<tr class="${x.cancelado ? 'rcan' : ''}">
       <td class="c">${i+1}</td>
       <td>${esc(horas)}</td>
-      <td><b>${esc(cli)}</b><br><span class="sub">${esc(r.codigo)}${r.vendedor ? ' · ' + esc(r.vendedor) : ''}</span><br><span class="tc ${/CR[EÉ]DITO/.test(tipoCli) ? 'ccf' : ''}">${esc(tipoCli)}</span><br><span class="cam">🚚 CAMIÓN ${esc(camion)}</span></td>
+      <td><b>${esc(cli)}</b><br><span class="sub">📞 ${esc(String(r.tel||'').trim() || 'SIN TELÉFONO')}${r.vendedor ? ' · ' + esc(r.vendedor) : ''}</span><br><span class="tc ${/CR[EÉ]DITO/.test(tipoCli) ? 'ccf' : ''}">${esc(tipoCli)}</span><br><span class="cam">🚚 CAMIÓN ${esc(camion)}</span></td>
       <td>${precio}${obsHTML}</td>
       <td class="c">${estado}</td>
     </tr>`;
