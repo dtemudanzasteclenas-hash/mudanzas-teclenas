@@ -664,6 +664,7 @@ body.tv-mode .tv-pz-total-val{font-size:16px;font-weight:900;color:#fff;letter-s
       <input type="date" id="ag-fecha" oninput="renderAgenda()" style="border:1.5px solid var(--gris1);border-radius:7px;padding:7px 11px;font-size:13px;font-family:'Barlow',sans-serif;outline:none;">
       <button class="btn btn-gh btn-sm" onclick="agHoy()">Hoy</button>
       <button class="btn btn-p btn-sm" onclick="imprimirAgendaDia()" style="background:#16a34a;">📄 Descargar PDF del día</button>
+      <button class="btn btn-p btn-sm" onclick="imprimirCambiosPrecioDia()" style="background:#b45309;" title="Para imprimir por la tarde, antes de facturar: precio original de cada servicio, cada modificación (quién, por qué y cuánto) y los cancelados.">🧾 PDF de la tarde (cambios de precio)</button>
       <button class="btn btn-p btn-sm" onclick="toggleTVMode('agenda')" style="background:#0f172a;">🖥️ Modo TV</button>
       <!-- Botón único que despliega herramientas administrativas (ocultas para no presionarlas por error) -->
       <button class="btn btn-p btn-sm" onclick="document.getElementById('admin-tools').style.display=document.getElementById('admin-tools').style.display==='flex'?'none':'flex'" style="background:#6b7280;" title="Herramientas administrativas (mostrar/ocultar)">⚙️</button>
@@ -3075,7 +3076,7 @@ async function cerrarSesion() {
 // ==================== DATA ==
 // ==================== DATA (continued) ====================
 // Version de la app — si cambia, limpia cache local de datos volatiles
-const APP_VERSION = '2026-12-05-v140';
+const APP_VERSION = '2026-12-12-v141';
 // Escape HTML global (seguridad): evita que datos de cliente (nombre, dirección, notas) con
 // caracteres < > & " ' rompan el HTML o ejecuten código al pintarse en innerHTML.
 // Usar SIEMPRE al interpolar texto libre del cliente en renders de la UI viva.
@@ -4001,6 +4002,108 @@ function imprimirAgendaDia() {
 
   console.log('📄 Abriendo ventana de impresión con ' + resUnicos.length + ' reservaciones');
   pdfAbrirVentanaImpresion('Servicios ' + f, paginasHTML.join(''));
+}
+
+// ==================== PDF DE LA TARDE: CAMBIOS DE PRECIO (v141, 2026-12-12) ====================
+// Pedido de Pedro: las facturas y créditos fiscales se emiten a las 3-4 p. m., con los servicios ya
+// hechos. Esta hoja es la segunda versión del «PDF del día»: por cada servicio, el PRECIO ORIGINAL,
+// cada MODIFICACIÓN (quién · por qué · cuánto) y el total que quedó; los cancelados salen marcados
+// «NO FACTURAR». SOLO LEE (reservas + ajustes de cobro vía _ajustesDe): no toca ningún dato ni fórmula.
+function _cambiosPrecioDia(f) {
+  const horaOrder = {'8:00 AM':1,'11:00 AM':2,'2:30 PM':3};
+  const vistos = new Set();
+  const filas = [];
+  reservas.filter(r => r && r.fecha === f)
+    .sort((a,b) => (horaOrder[a.hora]||4) - (horaOrder[b.hora]||4))
+    .forEach(r => {
+      if (vistos.has(r.codigo)) return;
+      vistos.add(r.codigo);
+      const cancelado = r.estado === 'cancelado';
+      const original = parseFloat(r.costo) || 0;
+      const mods = cancelado ? [] : _ajustesDe(r.codigo).filter(it => Math.abs(it.monto) >= 0.005).map(it => ({
+        por: String(it.g.por || '—').trim() || '—',
+        tipo: String(it.g.tipoMod || 'Ajuste').replace(/\s*\(.*\)\s*$/, ''),
+        motivo: String(it.g.motivo || it.g.desc || '').trim(),
+        monto: it.monto,
+        propina: (typeof _esPropinaTexto === 'function') ? !!_esPropinaTexto(it.g) : /propina/i.test(String(it.g.tipoMod||''))
+      }));
+      const neto = mods.reduce((s,m) => s + m.monto, 0);
+      const propinas = mods.filter(m => m.propina).reduce((s,m) => s + m.monto, 0);
+      filas.push({ r, cancelado, original, mods, neto, propinas, total: original + neto });
+    });
+  return filas;
+}
+
+function imprimirCambiosPrecioDia() {
+  const f = document.getElementById('ag-fecha')?.value || _hoyISO();
+  const filas = _cambiosPrecioDia(f);
+  if (filas.length === 0) { alert('No hay servicios agendados para esta fecha.'); return; }
+  const esc = _pdfEsc;
+  const $ = v => '$' + Math.abs(v).toFixed(2);
+  const sg = v => (v < 0 ? '−' : '+') + $(v);
+  const vivos = filas.filter(x => !x.cancelado);
+  const nAum = vivos.filter(x => x.neto >= 0.005).length;
+  const nRed = vivos.filter(x => x.neto <= -0.005).length;
+  const nCan = filas.length - vivos.length;
+  const totOrig = vivos.reduce((s,x) => s + x.original, 0);
+  const totFin = vivos.reduce((s,x) => s + x.total, 0);
+  const totProp = vivos.reduce((s,x) => s + x.propinas, 0);
+  const rows = filas.map((x, i) => {
+    const r = x.r;
+    const horas = r.horasOcupadas && r.horasOcupadas.length > 1 ? r.horasOcupadas.join(' + ') : (r.hora || '');
+    const cli = ((r.nombre||'') + ' ' + (r.apellido||'')).trim();
+    const tipoCli = String(r.tipoCliente || 'Consumidor Final').toUpperCase();
+    const desc = (typeof _notaDescuento === 'function') ? _notaDescuento(r.codigo) : '';
+    let precio, estado;
+    if (x.cancelado) {
+      precio = `<div class="orig tach">(${$(x.original)})</div>`;
+      estado = `<span class="chip can">CANCELADO · NO FACTURAR</span>`;
+    } else {
+      precio = `<div class="orig">(${$(x.original)})</div>` +
+        x.mods.map(m => `<div class="mod ${m.monto<0?'neg':'pos'}">MODIFICACIÓN: ${esc(m.por.toUpperCase())} - ${esc(m.tipo.toUpperCase())}${m.motivo ? ' <span class="mot">(' + esc(m.motivo) + ')</span>' : ''} - <b>${sg(m.monto)}</b></div>`).join('') +
+        (desc ? `<div class="mot">🎟️ ${esc(desc)}</div>` : '') +
+        (x.mods.length ? `<div class="tot">TOTAL: ${$(x.total)}${Math.abs(x.propinas) >= 0.005 ? ` <span class="mot">· sin propina ${$(x.total - x.propinas)}</span>` : ''}</div>` : '');
+      estado = x.neto >= 0.005 ? `<span class="chip pos">AUMENTÓ ${sg(x.neto)}</span>`
+             : x.neto <= -0.005 ? `<span class="chip neg">REDUCCIÓN ${sg(x.neto)}</span>`
+             : `<span class="chip">SIN CAMBIO</span>`;
+    }
+    return `<tr class="${x.cancelado ? 'rcan' : ''}">
+      <td class="c">${i+1}</td>
+      <td>${esc(horas)}</td>
+      <td><b>${esc(cli)}</b><br><span class="sub">${esc(r.codigo)}${r.vendedor ? ' · ' + esc(r.vendedor) : ''}</span><br><span class="tc ${/CR[EÉ]DITO/.test(tipoCli) ? 'ccf' : ''}">${esc(tipoCli)}</span></td>
+      <td>${precio}</td>
+      <td class="c">${estado}</td>
+    </tr>`;
+  }).join('');
+  const doc = `<!DOCTYPE html><html><head><meta charset="UTF-8">
+  <title>${esc('Cambios de precio ' + f)}</title>
+  <style>
+    *{box-sizing:border-box;margin:0;padding:0;}
+    @page{size:letter portrait;margin:10mm;}
+    body{font-family:Arial,Helvetica,sans-serif;color:#000;font-size:9pt;}
+    h1{font-size:14pt;} .hd{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:2px solid #000;padding-bottom:2mm;margin-bottom:2mm;}
+    .res{font-size:9pt;margin-bottom:3mm;} .res b{font-size:10pt;}
+    table{width:100%;border-collapse:collapse;} th{background:#1a3a6b;color:#fff;font-size:8pt;padding:1.5mm 2mm;text-align:left;-webkit-print-color-adjust:exact;print-color-adjust:exact;}
+    td{border-bottom:1px solid #999;padding:1.8mm 2mm;vertical-align:top;} tr{page-break-inside:avoid;}
+    .c{text-align:center;} .sub{font-size:7.5pt;color:#444;} .tc{font-size:7pt;font-weight:700;} .tc.ccf{background:#fef3c7;color:#92400e;padding:0 1.5mm;border-radius:2mm;-webkit-print-color-adjust:exact;print-color-adjust:exact;}
+    .orig{font-size:11pt;font-weight:700;} .tach{text-decoration:line-through;color:#666;}
+    .mod{font-size:8.5pt;margin-top:.6mm;} .mod b{white-space:nowrap;} .mod.pos b{color:#166534;} .mod.neg b{color:#b91c1c;} .mot{font-size:7.5pt;color:#444;font-weight:400;}
+    .tot{font-size:10.5pt;font-weight:900;margin-top:1mm;border-top:1px dashed #666;padding-top:.6mm;}
+    .chip{display:inline-block;font-size:7.5pt;font-weight:800;border:1px solid #666;border-radius:2mm;padding:.4mm 1.5mm;white-space:nowrap;}
+    .chip.pos{border-color:#166534;color:#166534;} .chip.neg{border-color:#b91c1c;color:#b91c1c;} .chip.can{background:#b91c1c;color:#fff;border-color:#b91c1c;-webkit-print-color-adjust:exact;print-color-adjust:exact;}
+    .rcan td{background:#f3f4f6;-webkit-print-color-adjust:exact;print-color-adjust:exact;}
+    .pie{margin-top:3mm;font-size:7.5pt;color:#444;}
+  </style></head><body>
+    <div class="hd"><div><h1>MUDANZAS TECLEÑAS · CAMBIOS DE PRECIO</h1><div>Servicios del ${esc(fmtFecha(f))} — para facturar</div></div>
+      <div class="sub">Impreso ${esc(new Date().toLocaleString('es-SV',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}))} · ${esc(_quienSoy())}</div></div>
+    <div class="res"><b>${vivos.length}</b> servicios · <b>${nAum}</b> con aumento · <b>${nRed}</b> con reducción · <b>${nCan}</b> cancelados &nbsp;|&nbsp; Original <b>${$(totOrig)}</b> → Final <b>${$(totFin)}</b>${Math.abs(totProp) >= 0.005 ? ` (incluye ${$(totProp)} de propinas)` : ''}</div>
+    <table><thead><tr><th class="c" style="width:6mm;">#</th><th style="width:20mm;">Hora</th><th style="width:52mm;">Cliente</th><th>(Precio original) y modificaciones</th><th class="c" style="width:32mm;">Resultado</th></tr></thead>
+    <tbody>${rows}</tbody></table>
+    <div class="pie">(Precio original) = lo pactado al agendar. Cada modificación: quién la registró - motivo - importe. Las anuladas no aparecen.</div>
+    <script>window.addEventListener('load',()=>{setTimeout(()=>window.print(),300);window.addEventListener('afterprint',()=>setTimeout(()=>window.close(),500));});<\/script>
+  </body></html>`;
+  const w = _abrirVentanaImpresionBlob(doc, 'width=900,height=1100');
+  if (!w) alert('⚠️ El navegador bloqueó la ventana emergente.\n\nPermití las ventanas emergentes para este sitio e intentá de nuevo.');
 }
 
 // ==================== AGENDA GRID ====================
